@@ -6,6 +6,7 @@ pipeline {
     disableConcurrentBuilds()
     skipDefaultCheckout(true)
     timeout(time: 15, unit: 'MINUTES')
+    copyArtifactPermission("/Zeugwerk-Development-Kit/staging/${env.BRANCH_NAME.replace('/', '%2F')}")
   }
   
   triggers {
