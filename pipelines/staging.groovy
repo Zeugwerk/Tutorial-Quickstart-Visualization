@@ -2,8 +2,7 @@
 
 // A build of a release branch is released to https://zeugwerk.dev/downloads/Zeugwerk Quickstart Visualization/
 // when its commit, or the Quickstart release whose bindings it is built on, differs from the newest release of
-// its line. A build that Development Kit staging starts takes the bindings of that kit's Quickstart build, as
-// before, and is never released.
+// its line.
 
 pipeline {
   agent { label 'GODOT' }
@@ -11,7 +10,6 @@ pipeline {
     disableConcurrentBuilds()
     skipDefaultCheckout(true)
     timeout(time: 15, unit: 'MINUTES')
-    copyArtifactPermission("/Zeugwerk-Development-Kit/staging/${env.BRANCH_NAME.replace('/', '%2F')}")
   }
 
   triggers {
@@ -39,43 +37,27 @@ pipeline {
           env.version = increment_version fallback: '0.0.0.0'
           currentBuild.displayName = env.version
 
-          def kitBuild = false
-          for (def upstreamBuild : currentBuild.upstreamBuilds ?: []) {
-            if (upstreamBuild.getFullProjectName().startsWith('Zeugwerk-Development-Kit/')) {
-              kitBuild = true
-            }
-          }
-
           dir("bindings/Tutorial_Quickstart") {
-            if (kitBuild) {
-              // bindings of the kit's own Quickstart build
-              currentBuild.upstreamBuilds?.each { b ->
-                println "CopyArtifacts from ${b.getFullProjectName()}"
-                copyArtifacts filter: 'bindings/Zeugwerk_Quickstart/Classes.cs,bindings/Zeugwerk_Quickstart/Enums.cs,bindings/Zeugwerk_Quickstart/Structs.cs', projectName: b.getFullProjectName() as String, selector: upstream(), target: '.', flatten: true, optional: false
+            def line = release_line(env.CHANGE_TARGET ?: env.BRANCH_NAME)
+            if (line) {
+              env.QUICKSTART_VERSION = newest_public_release(repository: 'https://github.com/Zeugwerk/Tutorial-Quickstart.git', line: line,
+                                                             folder: env.QUICKSTART_FOLDER, file: "${env.QUICKSTART_FOLDER} {version}.zip") ?: ''
+            }
+            if (env.QUICKSTART_VERSION) {
+              def zipName = "${env.QUICKSTART_FOLDER} ${env.QUICKSTART_VERSION}.zip"
+              dir(env.EXTRACT_DIR) {
+                deleteDir()
+                download_public_file folder: env.QUICKSTART_FOLDER, file: zipName
+                unzip zipFile: zipName, glob: 'bindings/Zeugwerk_Quickstart/*.cs', dir: 'extracted', quiet: true
               }
-              println "Started by a kit: this build is not a release"
+              ['Classes.cs', 'Enums.cs', 'Structs.cs'].each { file ->
+                bat "copy /Y \"${env.EXTRACT_DIR}\\extracted\\bindings\\Zeugwerk_Quickstart\\${file}\" \"${file}\""
+              }
+              println "Bindings of Quickstart ${env.QUICKSTART_VERSION}"
+              env.RELEASE = is_new_release(repository: env.REPOSITORY, folder: env.RELEASE_FOLDER, revision: env.COMMIT,
+                                           versions: ['Tutorial-Quickstart': env.QUICKSTART_VERSION]).toString()
             } else {
-              def line = release_line(env.CHANGE_TARGET ?: env.BRANCH_NAME)
-              if (line) {
-                env.QUICKSTART_VERSION = newest_public_release(repository: 'https://github.com/Zeugwerk/Tutorial-Quickstart.git', line: line,
-                                                               folder: env.QUICKSTART_FOLDER, file: "${env.QUICKSTART_FOLDER} {version}.zip") ?: ''
-              }
-              if (env.QUICKSTART_VERSION) {
-                def zipName = "${env.QUICKSTART_FOLDER} ${env.QUICKSTART_VERSION}.zip"
-                dir(env.EXTRACT_DIR) {
-                  deleteDir()
-                  download_public_file folder: env.QUICKSTART_FOLDER, file: zipName
-                  unzip zipFile: zipName, glob: 'bindings/Zeugwerk_Quickstart/*.cs', dir: 'extracted', quiet: true
-                }
-                ['Classes.cs', 'Enums.cs', 'Structs.cs'].each { file ->
-                  bat "copy /Y \"${env.EXTRACT_DIR}\\extracted\\bindings\\Zeugwerk_Quickstart\\${file}\" \"${file}\""
-                }
-                println "Bindings of Quickstart ${env.QUICKSTART_VERSION}"
-                env.RELEASE = is_new_release(repository: env.REPOSITORY, folder: env.RELEASE_FOLDER, revision: env.COMMIT,
-                                             versions: ['Tutorial-Quickstart': env.QUICKSTART_VERSION]).toString()
-              } else {
-                println "No Quickstart release for this branch: the committed bindings are used, and this build is not a release"
-              }
+              println "No Quickstart release for this branch: the committed bindings are used, and this build is not a release"
             }
           }
 
