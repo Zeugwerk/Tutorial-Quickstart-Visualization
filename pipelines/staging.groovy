@@ -92,7 +92,9 @@ pipeline {
 
           def ret = bat returnStdout: true, script: "Godot.exe --no-window --export \"Windows Desktop\" \"${WORKSPACE}\\bin\\Tutorial_Quickstart_Visualization.exe\""
           println ret
-          if(ret.contains("System.Exception: Failed to build project")) {
+          // Godot reports a failed C# build as "Failed to export project: Failed to build project" and still writes
+          // the .exe and .pck, without the compiled assemblies in bin/data_Visualization.
+          if (ret.contains("Failed to build project") || !fileExists('bin/data_Visualization')) {
             error "GODOT project had build errors!"
           }
 
