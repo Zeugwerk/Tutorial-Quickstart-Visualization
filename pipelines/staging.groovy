@@ -50,7 +50,7 @@ pipeline {
               }
               println "Started by a kit: this build is not a release"
             } else {
-              def line = releaseLine(env.CHANGE_TARGET ?: env.BRANCH_NAME)
+              def line = release_line(env.CHANGE_TARGET ?: env.BRANCH_NAME)
               if (line) {
                 env.QUICKSTART_VERSION = newest_public_release(repository: 'https://github.com/Zeugwerk/Tutorial-Quickstart.git', line: line,
                                                                folder: env.QUICKSTART_FOLDER, file: "${env.QUICKSTART_FOLDER} {version}.zip") ?: ''
@@ -66,7 +66,8 @@ pipeline {
                   bat "copy /Y \"${env.WORKSPACE}\\quickstart-release\\extracted\\bindings\\Zeugwerk_Quickstart\\${file}\" \"${file}\""
                 }
                 println "Bindings of Quickstart ${env.QUICKSTART_VERSION}"
-                env.RELEASE = isNewRelease(line).toString()
+                env.RELEASE = is_new_release(repository: env.REPOSITORY, folder: env.RELEASE_FOLDER, revision: env.COMMIT,
+                                             versions: ['Tutorial-Quickstart': env.QUICKSTART_VERSION]).toString()
               } else {
                 println "No Quickstart release for this branch: the committed bindings are used, and this build is not a release"
               }
@@ -124,38 +125,4 @@ pipeline {
       }
     }
   }
-}
-
-// Whether this build is a new release: its commit or the Quickstart release it is built on differs from
-// the newest Visualization release of the line on the download server.
-def isNewRelease(String line) {
-  if (env.CHANGE_TARGET) {
-    println "A pull request build is not a release"
-    return false
-  }
-  def newest = newest_public_release(repository: env.REPOSITORY, line: line, folder: env.RELEASE_FOLDER, file: "${env.RELEASE_FOLDER} {version}.json")
-  if (!newest) {
-    println "${env.RELEASE_FOLDER} has no release of ${line} yet: this build is the first"
-    return true
-  }
-  def released
-  dir("${env.WORKSPACE}/newest-release") {
-    deleteDir()
-    download_public_file folder: env.RELEASE_FOLDER, file: "${env.RELEASE_FOLDER} ${newest}.json"
-    released = readJSON file: "${env.RELEASE_FOLDER} ${newest}.json"
-  }
-  def releasedQuickstart = released.versions ? released.versions['Tutorial-Quickstart'] : null
-  if (released.revision == env.COMMIT && releasedQuickstart == env.QUICKSTART_VERSION) {
-    println "${env.RELEASE_FOLDER} ${newest} has commit ${env.COMMIT} and Quickstart ${env.QUICKSTART_VERSION} already: no new release"
-    return false
-  }
-  println "${env.RELEASE_FOLDER} ${newest} has commit ${released.revision} and Quickstart ${releasedQuickstart}; this build releases commit ${env.COMMIT} with Quickstart ${env.QUICKSTART_VERSION}"
-  return true
-}
-
-// "1.8" for "release/1.8", otherwise null.
-@NonCPS
-def releaseLine(String branch) {
-  def match = (branch ?: '') =~ /^release\/(\d+\.\d+)$/
-  return match.matches() ? match.group(1) : null
 }
