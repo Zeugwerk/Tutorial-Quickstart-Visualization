@@ -22,7 +22,12 @@ pipeline {
     stage('Configure') {
       steps {
         script {
+          // The Godot project compiles every .cs file below the workspace, so nothing but the project may
+          // put .cs files there; remove what builds before this fix extracted into it.
+          ['quickstart-release', 'newest-release'].each { leftover -> dir(leftover) { deleteDir() } }
           def git = checkout scm
+          // Taken here, at the workspace root: pwd(tmp: true) inside dir() would be a folder below the project.
+          env.EXTRACT_DIR = "${pwd(tmp: true)}\\quickstart-release"
           env.COMMIT = git.GIT_COMMIT
           env.REPOSITORY = git.GIT_URL
           env.RELEASE_FOLDER = 'Zeugwerk Quickstart Visualization'
@@ -57,13 +62,13 @@ pipeline {
               }
               if (env.QUICKSTART_VERSION) {
                 def zipName = "${env.QUICKSTART_FOLDER} ${env.QUICKSTART_VERSION}.zip"
-                dir("${env.WORKSPACE}/quickstart-release") {
+                dir(env.EXTRACT_DIR) {
                   deleteDir()
                   download_public_file folder: env.QUICKSTART_FOLDER, file: zipName
                   unzip zipFile: zipName, glob: 'bindings/Zeugwerk_Quickstart/*.cs', dir: 'extracted', quiet: true
                 }
                 ['Classes.cs', 'Enums.cs', 'Structs.cs'].each { file ->
-                  bat "copy /Y \"${env.WORKSPACE}\\quickstart-release\\extracted\\bindings\\Zeugwerk_Quickstart\\${file}\" \"${file}\""
+                  bat "copy /Y \"${env.EXTRACT_DIR}\\extracted\\bindings\\Zeugwerk_Quickstart\\${file}\" \"${file}\""
                 }
                 println "Bindings of Quickstart ${env.QUICKSTART_VERSION}"
                 env.RELEASE = is_new_release(repository: env.REPOSITORY, folder: env.RELEASE_FOLDER, revision: env.COMMIT,
